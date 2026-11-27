@@ -1,7 +1,7 @@
 {
   "root": "D:\\toolchain",
   "btDir": "D:\\toolchain\\bt",
-  "btMac": "D8:B3:2F:45:42:14",
+  "btMac": "AA:BB:CC:DD:EE:FF",
   "title": "OpenHC Windows 测试车机",
   "carName": "OPENHC-HICAR-TEST",
   "pin": "246813",
