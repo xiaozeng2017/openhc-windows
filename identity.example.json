@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "host": {
+    "modelId": "000100",
+    "subModelId": "01",
+    "brand": "car",
+    "deviceName": "OPENHC-HICAR-TEST"
+  },
+  "nearbyKeys": {
+    "rootKey": "AAAAAAAAAAAAAAAAAAAAAA==",
+    "constA": "AAAAAAAAAAAAAAAAAAAAAA==",
+    "constB": "AAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  "authService": {
+    "packageName": "example.package",
+    "serviceType": "EXAMPLE",
+    "envelopeVersion": "15.2.0.255"
+  }
+}

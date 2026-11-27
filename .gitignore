@@ -1,0 +1,9 @@
+bin/
+*.log
+*.pid
+*.png
+config.json
+identity.json
+trust.bin
+qr.txt
+receiver.out
