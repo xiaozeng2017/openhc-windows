@@ -1,0 +1,18 @@
+{
+  "root": "D:\\toolchain",
+  "btDir": "D:\\toolchain\\bt",
+  "btMac": "D8:B3:2F:45:42:14",
+  "title": "OpenHC Windows 测试车机",
+  "carName": "OPENHC-HICAR-TEST",
+  "pin": "246813",
+  "ssid": "OPENHC-HICAR",
+  "pass": "openhc12345",
+  "carIp": "192.168.137.1",
+  "python": "python",
+  "pyPath": "D:\\toolchain\\py",
+  "javaHome": "D:\\toolchain\\jdk\\jdk-17.0.21.1+2",
+  "receiverBat": "D:\\openhc\\tools\\receiver\\build\\install\\openhc-receiver\\bin\\openhc-receiver.bat",
+  "identity": "D:\\openhc-run\\identity.json",
+  "ffmpeg": "D:\\toolchain\\ffmpeg\\ffmpeg.exe",
+  "qrFallback": ""
+}
