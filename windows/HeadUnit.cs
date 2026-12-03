@@ -9,6 +9,14 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyTitle("OpenHC Windows")]
+[assembly: System.Reflection.AssemblyDescription("把 Windows 电脑当成 HiCar 车机")]
+[assembly: System.Reflection.AssemblyCompany("豆包有限公司")]
+[assembly: System.Reflection.AssemblyProduct("OpenHC Windows")]
+[assembly: System.Reflection.AssemblyCopyright("Copyright © 豆包有限公司 2026")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+
 /**
  * 本机配置：路径、蓝牙地址、车机名、热点账号全部从 exe 同目录的 config.json 读，
  * 没写的键就落回下面的默认值。默认值是通用占位，别照抄去连自己的手机。
@@ -175,6 +183,15 @@ public class HeadUnit : Form
     private PictureBox qrBox;
     private PictureBox mainVideo;
     private Label noVideo;
+    private Label statusPill;
+    private Label fpsLabel;
+    private System.Windows.Forms.Timer watchdog;
+    private int lastFrameCount;
+    private DateTime lastFpsAt = DateTime.Now;
+    private DateTime lastFrameAt = DateTime.MinValue;
+    private DateTime backendCooldownUntil = DateTime.MinValue;
+    private DateTime ffmpegCooldownUntil = DateTime.MinValue;
+    private DateTime startedAt = DateTime.Now;
     private ScreenForm screenForm;
     private DateTime qrStamp = DateTime.MinValue;
     private static readonly string LogPath = System.IO.Path.Combine(Cfg.BtDir, "bridge.log");
@@ -203,6 +220,12 @@ public class HeadUnit : Form
     /** 只有托盘菜单里的「退出」才置 true；其余关闭动作一律只隐藏窗口，不结束进程。 */
     public static bool QuitRequested = false;
 
+    /** 版本号：界面、文件属性、安装包三处保持一致。 */
+    public const string Version = "1.0";
+
+    /** 只画界面、不拉后端也不开端口，给截图和排版检查用。 */
+    public static bool UiPreview = false;
+
     public HeadUnit()
     {
         // 点 X 只隐藏窗口。否则 Application.Run 返回、进程结束、互斥锁释放，
@@ -216,48 +239,104 @@ public class HeadUnit : Form
             }
         };
 
-        Text = Cfg.Title;
-        ClientSize = new Size(980, 620);
-        BackColor = Color.FromArgb(17, 24, 34);
+        Text = "OpenHC Windows " + Version + " · HiCar 车机端";
+        ClientSize = new Size(980, 640);
+        BackColor = Color.FromArgb(13, 16, 21);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         KeyPreview = true;
         KeyDown += delegate (object s, KeyEventArgs e) { FullscreenToggle.Handle(this, e); };
         MaximizeBox = false;
 
+        // 左上角的小标识：一块深蓝方块，压着两个白字，比纯文字标题更像一个软件
+        Panel logo = new Panel();
+        logo.Bounds = new Rectangle(24, 20, 44, 44);
+        logo.BackColor = Color.FromArgb(47, 129, 247);
+        Controls.Add(logo);
+        Label logoText = new Label();
+        logoText.Text = "HC";
+        logoText.Dock = DockStyle.Fill;
+        logoText.TextAlign = ContentAlignment.MiddleCenter;
+        logoText.ForeColor = Color.White;
+        logoText.Font = new Font("Segoe UI", 15f, FontStyle.Bold);
+        logo.Controls.Add(logoText);
+
         Label title = new Label();
-        title.Text = Cfg.Title;
-        title.ForeColor = Color.FromArgb(143, 184, 255);
-        title.Font = new Font("Microsoft YaHei", 18f, FontStyle.Bold);
-        title.Bounds = new Rectangle(24, 16, 620, 38);
+        title.Text = "OpenHC Windows";
+        title.ForeColor = Color.FromArgb(230, 237, 243);
+        title.Font = new Font("Microsoft YaHei", 17f, FontStyle.Bold);
+        title.Bounds = new Rectangle(82, 16, 400, 32);
         Controls.Add(title);
+
+        Label ver = new Label();
+        ver.Text = "v" + Version;
+        ver.ForeColor = Color.FromArgb(125, 133, 144);
+        ver.Font = new Font("Consolas", 9f);
+        ver.Bounds = new Rectangle(356, 27, 60, 20);
+        Controls.Add(ver);
+
+        statusPill = new Label();
+        statusPill.Text = "●  等待手机";
+        statusPill.TextAlign = ContentAlignment.MiddleCenter;
+        statusPill.ForeColor = Color.FromArgb(139, 148, 158);
+        statusPill.BackColor = Color.FromArgb(26, 32, 40);
+        statusPill.Font = new Font("Microsoft YaHei", 9.5f);
+        statusPill.Bounds = new Rectangle(780, 20, 176, 30);
+        Controls.Add(statusPill);
 
         Label hint = new Label();
         hint.Text = "手机扫左侧二维码    按鼠标中键 → 打开投屏窗口";
-        hint.ForeColor = Color.FromArgb(150, 160, 175);
-        hint.Font = new Font("Microsoft YaHei", 10f);
-        hint.Bounds = new Rectangle(26, 56, 780, 24);
+        hint.ForeColor = Color.FromArgb(110, 118, 129);
+        hint.Font = new Font("Microsoft YaHei", 9f);
+        hint.Bounds = new Rectangle(84, 47, 660, 20);
         Controls.Add(hint);
 
+        Panel divider = new Panel();
+        divider.Bounds = new Rectangle(0, 80, 980, 1);
+        divider.BackColor = Color.FromArgb(31, 36, 44);
+        Controls.Add(divider);
+
+        Card qrCard = new Card();
+        qrCard.Bounds = new Rectangle(24, 100, 344, 388);
+        Controls.Add(qrCard);
+
         qrBox = new PictureBox();
-        qrBox.Bounds = new Rectangle(24, 92, 340, 340);
+        qrBox.Bounds = new Rectangle(16, 44, 312, 312);
         qrBox.SizeMode = PictureBoxSizeMode.Zoom;
         qrBox.BackColor = Color.White;
         try { if (File.Exists(Cfg.QrFallback)) qrBox.Image = Image.FromFile(Cfg.QrFallback); } catch { }
-        Controls.Add(qrBox);
+        qrCard.Controls.Add(qrBox);
 
-        Label st = new Label();
-        st.Text = "运行状态";
-        st.ForeColor = Color.FromArgb(205, 215, 230);
-        st.Font = new Font("Microsoft YaHei", 12f, FontStyle.Bold);
-        st.Bounds = new Rectangle(392, 92, 500, 26);
-        Controls.Add(st);
+        Label qrCap = new Label();
+        qrCap.Text = "扫码连接";
+        qrCap.ForeColor = Color.FromArgb(201, 209, 217);
+        qrCap.Font = new Font("Microsoft YaHei", 10.5f, FontStyle.Bold);
+        qrCap.Bounds = new Rectangle(18, 14, 240, 24);
+        qrCard.Controls.Add(qrCap);
+
+        Card videoCard = new Card();
+        videoCard.Bounds = new Rectangle(384, 100, 572, 388);
+        Controls.Add(videoCard);
+
+        Label vidCap = new Label();
+        vidCap.Text = "手机画面";
+        vidCap.ForeColor = Color.FromArgb(201, 209, 217);
+        vidCap.Font = new Font("Microsoft YaHei", 10.5f, FontStyle.Bold);
+        vidCap.Bounds = new Rectangle(18, 14, 240, 24);
+        videoCard.Controls.Add(vidCap);
+
+        fpsLabel = new Label();
+        fpsLabel.Text = "0 fps";
+        fpsLabel.TextAlign = ContentAlignment.MiddleRight;
+        fpsLabel.ForeColor = Color.FromArgb(88, 96, 105);
+        fpsLabel.Font = new Font("Consolas", 9f);
+        fpsLabel.Bounds = new Rectangle(430, 14, 124, 24);
+        videoCard.Controls.Add(fpsLabel);
 
         Panel screen = new Panel();
-        screen.Bounds = new Rectangle(392, 124, 560, 300);
-        screen.BackColor = Color.FromArgb(8, 10, 14);
-        screen.BorderStyle = BorderStyle.FixedSingle;
-        Controls.Add(screen);
+        screen.Bounds = new Rectangle(16, 46, 540, 326);
+        screen.BackColor = Color.FromArgb(5, 7, 10);
+        videoCard.Controls.Add(screen);
 
         mainVideo = new PictureBox();
         mainVideo.Dock = DockStyle.Fill;
@@ -269,25 +348,37 @@ public class HeadUnit : Form
         noVideo = new Label();
         noVideo.Text = "还没连上手机\r\n连上后这里会显示画面";
         noVideo.ForeColor = Color.FromArgb(70, 80, 95);
-        noVideo.Font = new Font("Microsoft YaHei", 14f);
+        noVideo.Font = new Font("Microsoft YaHei", 13f);
         noVideo.AutoSize = false;
         noVideo.TextAlign = ContentAlignment.MiddleCenter;
         noVideo.Dock = DockStyle.Fill;
         screen.Controls.Add(noVideo);
 
+        Card logCard = new Card();
+        logCard.Bounds = new Rectangle(24, 504, 932, 92);
+        Controls.Add(logCard);
+
         statusLabel = new Label();
-        statusLabel.ForeColor = Color.FromArgb(120, 200, 160);
-        statusLabel.Font = new Font("Consolas", 9f);
-        statusLabel.Bounds = new Rectangle(392, 434, 560, 96);
+        statusLabel.ForeColor = Color.FromArgb(110, 190, 150);
+        statusLabel.Font = new Font("Consolas", 8.5f);
+        statusLabel.Bounds = new Rectangle(14, 10, 904, 72);
         statusLabel.Text = "启动中…";
-        Controls.Add(statusLabel);
+        logCard.Controls.Add(statusLabel);
 
         Label bottom = new Label();
-        bottom.Text = "车机名：" + Cfg.CarName + "      蓝牙 " + Cfg.BtMac + "      连接码 " + Cfg.Pin + "\r\n热点 " + Cfg.Ssid + "      密码 " + Cfg.Pass + "      车机 IP " + Cfg.CarIp;
-        bottom.ForeColor = Color.FromArgb(140, 150, 165);
-        bottom.Font = new Font("Microsoft YaHei", 9f);
-        bottom.Bounds = new Rectangle(24, 500, 940, 60);
+        bottom.Text = "车机名 " + Cfg.CarName + "    蓝牙 " + Cfg.BtMac + "    连接码 " + Cfg.Pin + "    热点 " + Cfg.Ssid + " / " + Cfg.Pass + "    IP " + Cfg.CarIp;
+        bottom.ForeColor = Color.FromArgb(77, 85, 96);
+        bottom.Font = new Font("Microsoft YaHei", 8.5f);
+        bottom.Bounds = new Rectangle(24, 606, 640, 20);
         Controls.Add(bottom);
+
+        Label sign = new Label();
+        sign.Text = "豆包有限公司  ·  " + Version;
+        sign.TextAlign = ContentAlignment.MiddleRight;
+        sign.ForeColor = Color.FromArgb(58, 65, 75);
+        sign.Font = new Font("Microsoft YaHei", 8.5f);
+        sign.Bounds = new Rectangle(700, 606, 256, 20);
+        Controls.Add(sign);
 
         screenForm = new ScreenForm();
         MiddleSwitch filter = new MiddleSwitch();
@@ -312,19 +403,115 @@ public class HeadUnit : Form
         timer.Tick += delegate { RefreshStatus(); };
         timer.Start();
 
-        StartFfmpeg();
-        StartFrameServer();
+        StartWatchdog();
+        if (!UiPreview)
+        {
+            StartFfmpeg();
+            StartFrameServer();
+        }
+    }
+
+    /**
+     * 带描边的小卡片。WinForms 没有圆角容器，就用整块底色 + 一圈 1px 描边，
+     * 深色底下比纯 Panel 干净，也不会把子控件裁掉。
+     */
+    public class Card : Panel
+    {
+        public Color FillColor = Color.FromArgb(21, 26, 33);
+        public Color LineColor = Color.FromArgb(32, 38, 47);
+
+        public Card()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = FillColor;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(FillColor);
+            using (Pen p = new Pen(LineColor)) e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+        }
+    }
+
+    /**
+     * 看门狗：只做两件安全的事。
+     * 1) ffmpeg 进程没了就重启它——解码器崩溃不该连带把会话一起拖死；
+     * 2) java 或 LinkBridge 没了才认为"会话已经断了"，整套后端重来。
+     * 绝不在会话还活着的时候去碰后端，否则就是自己把手机踢下线。
+     */
+    private void StartWatchdog()
+    {
+        watchdog = new System.Windows.Forms.Timer();
+        watchdog.Interval = 3000;
+        watchdog.Tick += delegate { WatchdogTick(); };
+        watchdog.Start();
+    }
+
+    private void WatchdogTick()
+    {
+        // 刚启动的那 20 秒 java 还在加载，别急着判定它死了
+        if ((DateTime.Now - startedAt).TotalSeconds < 20) return;
+
+        try
+        {
+            if (ffmpeg == null || ffmpeg.HasExited)
+            {
+                if (DateTime.Now >= ffmpegCooldownUntil)
+                {
+                    ffmpegCooldownUntil = DateTime.Now.AddSeconds(8);
+                    AppendLocalLog("看门狗：ffmpeg 不在了，重启解码器");
+                    StartFfmpeg();
+                }
+            }
+        }
+        catch { }
+
+        try
+        {
+            bool javaAlive = Process.GetProcessesByName("java").Length > 0;
+            bool bridgeAlive = Process.GetProcessesByName("LinkBridge").Length > 0;
+            if (!javaAlive || !bridgeAlive)
+            {
+                if (DateTime.Now >= backendCooldownUntil)
+                {
+                    backendCooldownUntil = DateTime.Now.AddSeconds(25);
+                    lastFrameAt = DateTime.MinValue;
+                    AppendLocalLog("看门狗：后端进程不在了，重新拉起整套");
+                    ThreadPool.QueueUserWorkItem(delegate { StartBackend(); });
+                }
+            }
+        }
+        catch { }
+    }
+
+    private static void AppendLocalLog(string text)
+    {
+        try
+        {
+            File.AppendAllText(Path.Combine(Cfg.BtDir, "watchdog.log"),
+                DateTime.Now.ToString("HH:mm:ss") + "  " + text + "\r\n");
+        }
+        catch { }
     }
 
     private void RefreshStatus()
     {
         try
         {
-            string[] lines = File.ReadAllLines(LogPath);
+            // 会话跑久了日志能到上百 MB，整份读进来每 1.2 秒一次，主线程会被拖到卡顿。
+            // 只读尾巴，够显示最后几行、也够捞握手那行。
+            string[] lines = TailLines(LogPath, 64 * 1024);
             StringBuilder sb = new StringBuilder();
-            int start = Math.Max(0, lines.Length - 7);
-            for (int i = start; i < lines.Length; i++) sb.AppendLine(lines[i]);
-            statusLabel.Text = sb.ToString();
+            int shown = 0;
+            for (int i = 0; i < lines.Length && shown < 6; i++)
+            {
+                string one = lines[lines.Length - 1 - i];
+                if (one == null || one.Length == 0) continue;
+                sb.Insert(0, one + "\r\n");
+                shown++;
+            }
+            statusLabel.Text = sb.Length == 0 ? "日志还是空的" : sb.ToString();
 
             // 手机屏幕尺寸只由握手那一行给，扫最近几十行就够，别整份日志来回翻。
             for (int i = lines.Length - 1; i >= 0 && i >= lines.Length - 80; i--)
@@ -364,12 +551,70 @@ public class HeadUnit : Form
             }
         }
         catch { }
+
+        // 顶部状态灯：3 秒内收到过帧才算在投屏，否则显示等待
+        double idle = lastFrameAt == DateTime.MinValue ? 9999 : (DateTime.Now - lastFrameAt).TotalSeconds;
+        if (idle < 3)
+        {
+            statusPill.Text = "●  已连接";
+            statusPill.ForeColor = Color.FromArgb(63, 185, 80);
+        }
+        else
+        {
+            statusPill.Text = "●  等待手机";
+            statusPill.ForeColor = Color.FromArgb(139, 148, 158);
+        }
+
+        // 帧率用两次刷新的差值算，不去数"每秒"，UI 一卡也不会得出假数字
+        double span = (DateTime.Now - lastFpsAt).TotalSeconds;
+        if (span >= 1.0)
+        {
+            int fps = (int)Math.Round((frameCount - lastFrameCount) / span);
+            fpsLabel.Text = fps + " fps";
+            lastFpsAt = DateTime.Now;
+            lastFrameCount = frameCount;
+        }
+    }
+
+    /** 只读文件尾巴。日志上百 MB 时，整份读是主线程卡顿的主要来源之一。 */
+    private static string[] TailLines(string path, int maxBytes)
+    {
+        using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            long len = fs.Length;
+            int size = (int)Math.Min(len, (long)maxBytes);
+            fs.Seek(len - size, SeekOrigin.Begin);
+            byte[] buf = new byte[size];
+            int read = 0;
+            while (read < size)
+            {
+                int n = fs.Read(buf, read, size - read);
+                if (n <= 0) break;
+                read += n;
+            }
+            string text = Encoding.UTF8.GetString(buf, 0, read);
+            string[] raw = text.Split(new string[] { "\r\n", "\n" }, StringSplitOptions.None);
+            // 从中间截断的第一行多半是半截句子，丢掉
+            if (len > size && raw.Length > 0) raw[0] = "";
+            return raw;
+        }
     }
 
     private void StartFfmpeg()
     {
         try
         {
+            // 重启前先收掉旧进程，不然连着崩几次会攒下一堆 ffmpeg
+            try
+            {
+                if (ffmpeg != null && !ffmpeg.HasExited) ffmpeg.Kill();
+            }
+            catch { }
+            try { if (ffIn != null) ffIn.Dispose(); } catch { }
+            try { if (ffOut != null) ffOut.Dispose(); } catch { }
+            ffIn = null;
+            ffOut = null;
+
             ProcessStartInfo psi = new ProcessStartInfo(
                 Cfg.Ffmpeg,
                 "-hide_banner -loglevel error -probesize 32 -analyzeduration 0 -f h264 -i pipe:0 -f image2pipe -vcodec mjpeg -q:v 8 pipe:1");
@@ -529,6 +774,7 @@ public class HeadUnit : Form
     private void ApplyFrame(Bitmap bmp)
     {
         frameCount++;
+        lastFrameAt = DateTime.Now;
         if (frameCount % 20 == 1)
         {
             try { File.WriteAllText(System.IO.Path.Combine(Cfg.BtDir, "ui.log"), "frames=" + frameCount + " size=" + bmp.Width + "x" + bmp.Height + " at " + DateTime.Now.ToString("HH:mm:ss")); } catch { }

@@ -12,13 +12,25 @@
 
 嫌上面那套编译流程麻烦的，直接下安装包：
 
-**`OpenHC-Setup-0.1.0.exe`**（[Releases 页面](https://github.com/xiaozeng2017/openhc-windows/releases)）——双击，Welcome，选盘符，下一步，装完桌面就有快捷方式。
+**`OpenHC-Setup-1.0.exe`**（[Releases 页面](https://github.com/xiaozeng2017/openhc-windows/releases)）——双击，Welcome，选盘符，下一步，装完桌面就有快捷方式。
 
 - 装的是 Windows 端：两个 exe、几个 Python 脚本、说明文档、蓝牙库
 - 默认装在系统盘以外的第一个盘（比如 `D:\OpenHC Windows`），你可以改成任意目录
 - 卸载：开始菜单 → OpenHC Windows → 卸载，或者控制面板 → 程序和功能
 - **它只装 Windows 端**。OpenHC 本体（JVM 那份）还得自己编，见下面「怎么跑起来」第 1 步
 - JDK 17、ffmpeg、Python 依赖也还得自己备，装在包里就是几百 MB 了，暂时没干
+
+## 更新记录
+
+**1.0（2026-12-03）**
+
+- 界面重做：深色卡片式布局，顶部状态灯（等待手机 / 已连接）、右下角实时帧率、页脚署名
+- 稳定性：加了看门狗——ffmpeg 崩了自己重启；java 或 LinkBridge 没了才整套重来，会话活着时绝不去碰后端
+- 性能：日志状态栏改成只读文件尾巴 64 KB。以前每 1.2 秒整份读一遍，日志涨到上百 MB 就是卡顿来源之一
+- 文件属性补了公司信息（豆包有限公司）、产品名与版本号，资源管理器里能看到
+- 版本号统一为 1.0
+
+**0.1**：第一版，能投屏、能反向触控
 
 ## 上游与署名
 
