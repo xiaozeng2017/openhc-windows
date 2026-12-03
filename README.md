@@ -5,6 +5,20 @@
 这是 [GGBondLab/OpenHC](https://github.com/GGBondLab/OpenHC) 的 Windows 端移植：协议部分仍然是 OpenHC 本体（JVM 里跑），Windows 只补它做不到的两件事——蓝牙 RFCOMM 收发和开热点。
 
 > 状态：**v0.1 预览，能跑，但没打磨。** 只在华为畅享 90 Pro Max 和荣耀 Magic V6 上验证过。别拿它当产品。
+>
+> 觉得能用，给个 Star；不能用，开个 Issue 骂我。
+
+## 下载安装
+
+嫌上面那套编译流程麻烦的，直接下安装包：
+
+**`OpenHC-Setup-0.1.0.exe`**（[Releases 页面](https://github.com/xiaozeng2017/openhc-windows/releases)）——双击，Welcome，选盘符，下一步，装完桌面就有快捷方式。
+
+- 装的是 Windows 端：两个 exe、几个 Python 脚本、说明文档、蓝牙库
+- 默认装在系统盘以外的第一个盘（比如 `D:\OpenHC Windows`），你可以改成任意目录
+- 卸载：开始菜单 → OpenHC Windows → 卸载，或者控制面板 → 程序和功能
+- **它只装 Windows 端**。OpenHC 本体（JVM 那份）还得自己编，见下面「怎么跑起来」第 1 步
+- JDK 17、ffmpeg、Python 依赖也还得自己备，装在包里就是几百 MB 了，暂时没干
 
 ## 上游与署名
 
